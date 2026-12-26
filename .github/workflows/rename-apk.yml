@@ -1,0 +1,38 @@
+name: Rename APK to vmap.apk
+
+# Giữ link cố định: /releases/latest/download/vmap.apk
+on:
+  release:
+    types: [published, edited]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: rename-apk-${{ github.event.release.id }}
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rename APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          set -euo pipefail
+          assets=$(gh api --paginate "repos/$REPO/releases/$RELEASE_ID/assets" \
+            --jq '.[] | select(.name | ascii_downcase | endswith(".apk")) | "\(.id) \(.name)"')
+          count=$(grep -c . <<< "$assets" || true)
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Release phải có đúng 1 file .apk, hiện có $count."
+            exit 1
+          fi
+          id=${assets%% *}
+          name=${assets#* }
+          if [ "$name" = "vmap.apk" ]; then
+            echo "Tên đã đúng."
+            exit 0
+          fi
+          gh api -X PATCH "repos/$REPO/releases/assets/$id" -f name=vmap.apk --jq .name
